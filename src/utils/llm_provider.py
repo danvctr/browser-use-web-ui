@@ -35,8 +35,10 @@ from typing import (
     TYPE_CHECKING,
     Any,
     Callable,
+    Dict,
     Literal,
     Optional,
+    Type,
     Union,
     cast, List,
 )
@@ -47,7 +49,7 @@ from langchain_ollama import ChatOllama
 from langchain_openai import AzureChatOpenAI, ChatOpenAI
 from langchain_ibm import ChatWatsonx
 from langchain_aws import ChatBedrock
-from pydantic import SecretStr
+from pydantic import SecretStr, BaseModel
 
 from src.utils import config
 
@@ -149,6 +151,43 @@ class DeepSeekR1ChatOllama(ChatOllama):
         return AIMessage(content=content, reasoning_content=reasoning_content)
 
 
+class GeminiComputerUseChatModel(ChatGoogleGenerativeAI):
+    def bind_tools(
+        self,
+        tools: List[Union[Dict[str, Any], Type[BaseModel], Callable, BaseTool]],
+        **kwargs: Any,
+    ) -> Runnable[LanguageModelInput, AIMessage]:
+        # Google Computer Use requires a very specific tool name and schema
+        # Reference: https://ai.google.dev/gemini-api/docs/computer-use#custom-functions
+        computer_tool = {
+            "name": "computer_use",
+            "description": "Control the computer using mouse and keyboard.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["key", "type", "mouse_move", "left_click", "left_click_drag", "right_click", "middle_click", "double_click", "screenshot", "cursor_position"]
+                    },
+                    "text": {"type": "string"},
+                    "coordinate": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                        "minItems": 2,
+                        "maxItems": 2
+                    }
+                },
+                "required": ["action"]
+            }
+        }
+        # Force ONLY this tool for this specific model
+        return super().bind_tools([computer_tool], **kwargs)
+
+    async def ainvoke(self, input, config=None, **kwargs):
+        # The documentation suggests the model performs better with a specific system prompt
+        # when using computer-use tools.
+        return await super().ainvoke(input, config=config, **kwargs)
+
 def get_llm_model(provider: str, **kwargs):
     """
     Get LLM model
@@ -238,8 +277,15 @@ def get_llm_model(provider: str, **kwargs):
                 api_key=api_key,
             )
     elif provider == "google":
+        model_name = kwargs.get("model_name", "gemini-3.1-pro-preview")
+        if "computer-use" in model_name:
+            return GeminiComputerUseChatModel(
+                model=model_name,
+                temperature=kwargs.get("temperature", 0.0),
+                api_key=api_key,
+            )
         return ChatGoogleGenerativeAI(
-            model=kwargs.get("model_name", "gemini-2.0-flash-exp"),
+            model=model_name,
             temperature=kwargs.get("temperature", 0.0),
             api_key=api_key,
         )

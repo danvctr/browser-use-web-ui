@@ -520,6 +520,13 @@ async def run_agent_task(
         def done_callback_wrapper(history: AgentHistoryList):
             _handle_done(webui_manager, history)
 
+        from browser_use.agent.memory.views import MemoryConfig
+        memory_config = MemoryConfig(
+            embedder_provider='huggingface',
+            embedder_model='all-MiniLM-L6-v2',
+            embedder_dims=384
+        )
+
         if not webui_manager.bu_agent:
             logger.info(f"Initializing new agent for task: {task}")
             if not webui_manager.bu_browser or not webui_manager.bu_browser_context:
@@ -535,6 +542,8 @@ async def run_agent_task(
                 register_new_step_callback=step_callback_wrapper,
                 register_done_callback=done_callback_wrapper,
                 use_vision=use_vision,
+                enable_memory=True,
+                memory_config=memory_config,
                 override_system_message=override_system_prompt,
                 extend_system_message=extend_system_prompt,
                 max_input_tokens=max_input_tokens,

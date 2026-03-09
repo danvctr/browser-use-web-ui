@@ -71,6 +71,49 @@ class CustomController(Controller):
                                     include_in_memory=True)
 
         @self.registry.action(
+            "Control the browser using coordinates and mouse/keyboard actions. "
+            "Use this for the gemini-2.5-computer-use model."
+        )
+        async def computer_use(
+            action: str,
+            text: Optional[str] = None,
+            coordinate: Optional[list[int]] = None,
+            browser: BrowserContext = None
+        ):
+            page = await browser.get_current_page()
+            if action == "screenshot":
+                return ActionResult(extracted_content="Screenshot taken", include_in_memory=True)
+            elif action == "mouse_move" and coordinate:
+                await page.mouse.move(coordinate[0], coordinate[1])
+                return ActionResult(extracted_content=f"Moved mouse to {coordinate}", include_in_memory=True)
+            elif action == "left_click":
+                if coordinate:
+                    await page.mouse.click(coordinate[0], coordinate[1])
+                else:
+                    await page.mouse.click()
+                return ActionResult(extracted_content="Left clicked", include_in_memory=True)
+            elif action == "right_click":
+                if coordinate:
+                    await page.mouse.click(coordinate[0], coordinate[1], button="right")
+                else:
+                    await page.mouse.click(button="right")
+                return ActionResult(extracted_content="Right clicked", include_in_memory=True)
+            elif action == "double_click":
+                if coordinate:
+                    await page.mouse.dblclick(coordinate[0], coordinate[1])
+                else:
+                    await page.mouse.dblclick()
+                return ActionResult(extracted_content="Double clicked", include_in_memory=True)
+            elif action == "type" and text:
+                await page.keyboard.type(text)
+                return ActionResult(extracted_content=f"Typed: {text}", include_in_memory=True)
+            elif action == "key" and text:
+                await page.keyboard.press(text)
+                return ActionResult(extracted_content=f"Pressed key: {text}", include_in_memory=True)
+            
+            return ActionResult(error=f"Unsupported computer_use action: {action}")
+
+        @self.registry.action(
             'Upload file to interactive element with file path ',
         )
         async def upload_file(index: int, path: str, browser: BrowserContext, available_file_paths: list[str]):
